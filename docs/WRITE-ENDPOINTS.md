@@ -1,7 +1,7 @@
 # 写接口线索（观看进度 / 弹幕 / 评论 / 追剧）
 
-> **状态：仅资料，未封装、未在登录态实测。**
-> 这些接口会修改账号数据（观看记录、关注状态、发弹幕、发评论等），所以 `txv-api` 不提供对应的本地接口，本仓库也没有用任何账号实际调用过。
+> **状态：仅资料、未封装。2026-12-28 用当前登录态对 `AddOrUpdate` 做过一次可逆实测（已用 `Del` 清理）；`Attent` 试过但返回 35014 未成功。详见 [§9](#9-登录态实测记录2026-12-28)。**
+> 这些接口会修改账号数据（观看记录、关注状态、发弹幕、发评论等），所以 `txv-api` 不提供对应的本地接口。
 > 本文只记录从 **v.qq.com 网页端脚本** 与 **腾讯视频 PC 客户端 11.196.5391.0**（`vnapp` 页面 bundle、`UNDataModel.dll` 的 proto 文本、`LiveLog.dll` 字符串）中读到的接口线索和请求结构，供研究参考。
 > 若要自己验证：请用你自己的账号、在官方客户端/网页端操作并对照 DevTools → Network 抓包。
 
@@ -11,9 +11,9 @@
 
 | 动作 | 上游接口（`pbaccess.video.qq.com` 前缀除注明外） | 证据等级 |
 |---|---|---|
-| 观看进度上报 | `trpc.video_history.interface_server.InterfaceService/AddOrUpdate` | ✅ 网页端请求体代码 + proto 字段，匿名探测 `ret=15006` |
-| 删除观看记录 | `.../InterfaceService/Del`、`.../InterfaceService/DelAll` | proto 字段 |
-| 追剧 / 取消追剧 | `trpc.universal_backend_service.video_attent.AttentService/Attent`、`/DisAttent` | ✅ proto 字段；匿名探测 `35014` / `15006` |
+| 观看进度上报 | `trpc.video_history.interface_server.InterfaceService/AddOrUpdate` | ✅ 网页端请求体代码 + proto 字段；**2026-12-28 登录态实测成功**（见 §9） |
+| 删除观看记录 | `.../InterfaceService/Del`、`.../InterfaceService/DelAll` | proto 字段；**`Del?video_appid=1200022` 登录态实测成功**（见 §9） |
+| 追剧 / 取消追剧 | `trpc.universal_backend_service.video_attent.AttentService/Attent`、`/DisAttent` | ✅ proto 字段；匿名 `35014`/`15006`；登录态 `Attent` 仍 35014、未验证成功（见 §9） |
 | 收藏到片单（加入/移出） | `trpc.video_album_list.video_album_list_operation.VideoAlbumListOperationService/updateAlbum` | ✅ 网页端 JS 原样请求体 |
 | 直播预约（取消） | `trpc.live_main_logic.live_notice.AttentService/Attent\|DisAttent`（GET）或 `LiveNotice/SubLivePre\|UnSubLivePre` | ✅ 网页端 JS 原样 |
 | 关注用户 | `trpc.video_snsinfra.fusion_follow_write.FusionFollowWriteClient/Follow` | 仅路径 |
@@ -122,11 +122,11 @@ AddOrUpdateResponse:
 `POST .../InterfaceService/AddOrUpdate?...`，body `{"msgs":[{"scene":0,"cid":"...","vid":"...","view_date":1798449921,"video_time":1,"play_from":2}]}`
 → HTTP 200 `{"ret":15006,"msg":"unknow error."}` —— 和 `GetList` 未登录时同一个返回码，说明路由存在且要登录。
 
-### 1.5 同族写接口（proto 有定义，未验证）
+### 1.5 同族写接口（proto 有定义）
 
 | 接口 | 请求字段（proto） |
 |---|---|
-| `.../InterfaceService/Del` | `DelRequest { data_version:int64; record_ids:repeated string; msgs:repeated RecordMsg; appid:string; operation_scene:int32 }` |
+| `.../InterfaceService/Del` | `DelRequest { data_version:int64; record_ids:repeated string; msgs:repeated RecordMsg; appid:string; operation_scene:int32 }`。⚠️ 网页端实际用 **`video_appid=1200022`** + `{record_ids, data_version}`（`video_appid=3000010` 会 `ret=10401`）；`data_version` 取自 `GetDataVersionV2`。见 §9 |
 | `.../InterfaceService/DelAll` | `DelAllRequest { scene:SceneType; appid:string; operation_scene:int32 }` |
 | `.../InterfaceService/Diff`、`DiffReport` | 同上族（只有路径） |
 | `.../InterfaceService/GetDataVersionV2` | 读接口（网页 `PbHistoryRequestApi.getDataVersion()` 用） |
@@ -367,7 +367,7 @@ else      q.g_wxtk = vus;
 | `.../AttentService/Attent?video_appid=3000010&vversion_platform=2` | 同上 | `{"ret":35014,"msg":"unknow error."}` |
 | `.../InterfaceService/AddOrUpdate?video_appid=3000010&vversion_platform=2&vversion_name=8.2.95` | `{"msgs":[{"scene":0,"cid":"...","vid":"...","view_date":1798449921,"video_time":1,"play_from":2}]}` | `{"ret":15006,"msg":"unknow error."}` |
 
-> 只说明“路由存在、匿名被拒”，不能当作登录态下的实际响应。**没有**用登录 Cookie 调用这些写接口（会改动账号的观看记录/关注/评论）。
+> 只说明“路由存在、匿名被拒”，不能当作登录态下的实际响应。登录态实测见 [§9](#9-登录态实测记录2026-12-28)。
 
 ---
 
@@ -376,12 +376,60 @@ else      q.g_wxtk = vus;
 1. **`bullet.video.qq.com/fcgi-bin/comment/cli_post` 的请求字段没有找到**（只有 URL 来自客户端 DLL 字符串表）。要确认必须在已登录的网页/客户端里抓一次“发弹幕”请求；目前只有“先注册拿 targetid / danmukey”的步骤是确定的。
 2. 评论接口的 `vsecret` / `vappid` 是网页前端公开常量（在 bundle 里明文），本仓库不抄录其值；需自己去 v.qq.com 的 JS 里找。
 3. `PublishService` 的 `PublishBaseInfo` 还有 `doki_extinfo`、`star_info` 等可选字段（proto 有，用法未看）。
-4. 所有写接口都要求登录 Cookie 且带 `g_tk` 系列 query —— 未在登录态验证；`ret` 枚举只见过 15006/35014。
+4. 除 [§9](#9-登录态实测记录2026-12-28) 的 `AddOrUpdate`、`Del` 外，其余写接口未在登录态验证；`ret` 枚举只见过 15006/35014。
 5. 喜欢/关注等其它写操作（`FusionFollowWriteClient/Follow` 等）只有路径，无字段。
 
 ---
 
-## 8. 参考
+## 9. 登录态实测记录（2026-12-28）
+
+用当前浏览器登录 Cookie（`/api/me` → `loggedIn:true`）直接打的两次可逆测试。
+
+### 9.1 观看进度上报 AddOrUpdate：✅ 成功
+
+基线 `GetList`：`ret=0`、`data_version=1798449977132137000`、`msgs` 20 条（原记录不变）。
+
+请求（`POST .../InterfaceService/AddOrUpdate?video_appid=3000010&vversion_platform=2&vversion_name=8.2.95`，头同 §1.1）：
+
+```json
+{
+  "data_version": "1798449977132137000",
+  "operation_scene": 1,
+  "msgs": [
+    { "scene": 0, "cid": "mzc003vderbsirf", "vid": "k31984rg590", "view_date": 1798459777, "video_time": 123, "play_from": 2 }
+  ]
+}
+```
+
+响应 HTTP 200：
+
+- `ret: 0`
+- `data.data_version: "1798459784056458000"`；`data.write_frequency: 60`；`data.storage_limit_by_scene: {"0":1000,"1":50}`
+- `data.results[0]`: `err_code:0`、`err_msg:"success"`、`record_id:"cid_mzc003vderbsirf"`
+- `results[0].msg`: `appid:"web_attent"`, `cid:"mzc003vderbsirf"`, `vid:"k31984rg590"`, `video_time:123`, `view_date:"1798459777"`, `view_date_ms:"1798459777000"`, `play_from:2`, `scene:0`, `sub_records:[{vid:"k31984rg590",video_time:123,view_date:"1798459777",view_date_ms:"1798459777000"}]`
+
+随后 `GetList`（`data_version:0`）：`data_version` 变为 `1798459784056458000`，**`msgs[0]` 就是刚写入的记录**（`cid_mzc003vderbsirf | k31984rg590 | video_time 123 | view_date 1798459777 | play_from 2 | appid web_attent`）→ 写入生效。
+
+### 9.2 清理：Del 成功（注意 `video_appid=1200022`）
+
+- ❌ 先试 `.../Del?video_appid=3000010` + `{"data_version":"1798459784056458000","record_ids":["cid_mzc003vderbsirf"]}` → `{"ret":10401}`。
+- ✅ 抄网页端「观看历史」页（`data/history/web`）的代码：它用 **`video_appid=1200022`**，`data_version` 从 `GetDataVersionV2?video_appid=3000010` 取（`{"data":{"data_version":"1798459784056458000"},"ret":0}`）。
+  `POST .../Del?video_appid=1200022`（同一 `Trpc-Trans-Info` 头） body `{"record_ids":["cid_mzc003vderbsirf"],"data_version":"1798459784056458000"}`
+  → HTTP 200：`ret:0`，`data.data_version:"1798459809120215000"`，`results[0].err_code:0`，`record_id:"cid_mzc003vderbsirf"`。
+- 之后 `GetList`：该 vid 命中 0，回到原始 20 条（top3 恢复为原来的 仙逆 等记录）→ 账号观看历史恢复原状。
+- 附带发现：网页端历史页的 `GetList` 也用 `video_appid=1200022` + `scene:2` + `union_req:[…table_id…]`；`GetDataVersionV2` 返回值在 `data.data_version`（不是顶层）。
+
+### 9.3 追剧 Attent：❌ 返回 35014，未验证成功
+
+- 候选 cid 的 `GetAttentStatus`（`attent_key="attent_type=2&rid=<cid>"`）→ `status_map` 值 `2`（`NO_ATTENT`，未关注）。
+- 依次试 `POST .../Attent?video_appid={3000005|3000010}&vversion_platform={16|2}`，body `{"attent_key":["attent_type=2&rid=<cid>"]}` → 4 种组合全部 `{"ret":35014,"msg":"unknow error."}`；`GetAttentStatus` 仍为 2（没写进）。
+- 再试 `DisAttent?video_appid=3000005&vversion_platform=16` → `{"ret":0,"data":{"err_code":0,"err_msg":""}}`；状态仍为 2（原本就未关注，无可观察变化）。
+- 结论：**追剧写接口未验证成功**；`35014` 疑似“对象/参数不符”或接口受限（原因待确认）。账号关注状态未被改动。
+- 未测：`updateAlbum`、发弹幕、评论、点赞。
+
+---
+
+## 10. 参考
 
 - [本地接口文档](README.md) · [上游接口资料](upstream-endpoints.md) · [错误码速查](ERRORCODES.md)
 - 数据来源：`v.qq.com` 网页端 `startup_snapshot.bin`（`PbHistoryRequestApi` 等）；`vnapp/video-evaluation`、`vnapp/tv-series-list`、`vnapp/tj-search`、`vnapp/danmuku` 页面 bundle；`UNDataModel.dll` 内嵌 proto 文本；`LiveLog.dll` / `NotificationAPI.dll` 字符串表；`vm.gtimg.cn/tencentvideo/script/txbarrage/js/vodbarrage.js`。
