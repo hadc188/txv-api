@@ -1,0 +1,18 @@
+{
+  "name": "txv-api",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "腾讯视频 Web API 本地服务与接口文档（第三方、非官方、仅个人学习研究用）",
+  "main": "server.mjs",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node test/smoke.mjs",
+    "test:account": "node test/account.mjs",
+    "test:vip": "node test/vip.mjs"
+  }
+}
