@@ -38,7 +38,7 @@
 - **信息提取**：详情接口把 `getPage` 返回的飞流卡片整理为标题、简介、评分、演员、剧集、季/章节等字段，不必自己解析 `children_list`。
 - **登录辅助**：二维码生成/轮询/换取会话、Cookie 格式校验与持久化（仅本机 `.data/`）、登出。
 - **单文件体验站**：`GET /` 提供一个网页版调试站（频道、搜索、详情、选集、播放弹层、清晰度切换、Cookie 管理）。
-- **完整资料**：[`docs/upstream-endpoints.md`](docs/upstream-endpoints.md) 收录已实测的上游接口、`vinfo_proxy` 解密参数、登录流程（含手机号验证码登录的请求结构）以及按分类整理的 **195 条 tRPC 路径**；[`docs/ERRORCODES.md`](docs/ERRORCODES.md) 汇总上游返回码与枚举。
+- **完整资料**：[`docs/upstream-endpoints.md`](docs/upstream-endpoints.md) 收录已实测的上游接口、`vinfo_proxy` 解密参数、登录流程（含手机号验证码登录的请求结构）以及按分类整理的 **195 条 tRPC 路径**；[`docs/ERRORCODES.md`](docs/ERRORCODES.md) 汇总上游返回码与枚举；[`docs/WRITE-ENDPOINTS.md`](docs/WRITE-ENDPOINTS.md) 收录**未封装**的写接口线索（观看进度上报 / 发弹幕 / 评论 / 追剧）。
 - **内置测试**：`test/smoke.mjs`（匿名全链路）、`test/account.mjs`（登录态账号接口）、`test/vip.mjs`（VIP 账号 1080P 播放验证）。
 
 ## 工作原理
@@ -205,6 +205,7 @@ Base URL：`http://127.0.0.1:8792`。所有 `/api/*` 接口返回统一包裹：
 | [docs/README.md](docs/README.md) | **本地 REST API 完整文档**：通用约定、状态码、17 个接口的参数表 / 请求示例 / 返回示例 / 字段说明、枚举值 |
 | [docs/upstream-endpoints.md](docs/upstream-endpoints.md) | **上游接口资料**：10 个已实测上游接口、`vinfo_proxy` 请求/解密参数、登录方式（扫码/手机号验证码/QQ/微信 OAuth）、登录相关接口表、19 个非 tRPC 辅助接口、**195 条 tRPC 路径分类清单** |
 | [docs/ERRORCODES.md](docs/ERRORCODES.md) | 上游返回码（如 `15006`、`10401`、`35013`）、清晰度鉴权状态、二维码状态、关注状态、播放字段速查 |
+| [docs/WRITE-ENDPOINTS.md](docs/WRITE-ENDPOINTS.md) | **写接口线索（未封装）**：观看进度上报 `AddOrUpdate`、追剧 `Attent/DisAttent`、发弹幕、评论/评分/点赞等的请求结构、proto 字段与匿名探测记录 |
 
 ## 实测状态
 
@@ -267,7 +268,8 @@ txv-api/
 ├─ docs/
 │  ├─ README.md               # 本地 REST API 完整文档
 │  ├─ upstream-endpoints.md   # 上游接口清单（已实测接口 / 登录流程 / 195 条 tRPC）
-│  └─ ERRORCODES.md           # 返回码与枚举速查
+│  ├─ ERRORCODES.md           # 返回码与枚举速查
+│  └─ WRITE-ENDPOINTS.md      # 写接口线索（观看进度 / 弹幕 / 评论 / 追剧；未封装）
 ├─ package.json
 ├─ LICENSE
 ├─ .gitignore                 # 忽略 .data/、日志等
@@ -303,7 +305,7 @@ txv-api/
 - 仅验证到 **1080P SDR（fhd）**；4K、HDR、杜比、臻彩视听等未验证。
 - **手机号验证码登录、QQ OAuth、微信 OAuth 未封装**：手机号发码需要先通过防水墙（图形验证码 / qimei SDK）取得 `Uk`、`Uniqueid`、`Lk` 等请求头，属于风控环节，本项目不实现；相关请求结构见 [docs/upstream-endpoints.md](docs/upstream-endpoints.md#登录方式)。
 - **二维码登录 exchange 未端到端验证**：`GET /api/login/qrcode` 的二维码内容需要把 `qr_code_id` 拼成 `https://m.v.qq.com/z/app/auth-page/index.html?qr_code_id=...` 后再渲染成二维码供腾讯视频 App 扫描；接口已实现，但实际扫码换会话流程未在本次整理中完成端到端测试。更稳妥的方式仍是[从浏览器导入 Cookie](#登录-cookie)。
-- **写操作未封装**：观看进度上报、发送弹幕、评论、追剧/取消追剧等写接口未提供（资料见上游附录）。
+- **写操作未封装**：观看进度上报、发送弹幕、评论、追剧/取消追剧等写接口未提供；已整理接口线索/请求结构见 [docs/WRITE-ENDPOINTS.md](docs/WRITE-ENDPOINTS.md)（未在登录态实测）。
 - `GET /api/video/detail` 返回的 `seasons[].pageContext`、`sections[].pageContext` 为上游字符串，当前版本未封装按季/章节切换。
 - 历史 `data_version` 是 19 位字符串，JS `Number` 会丢失精度；本实现按上游网页端行为以数字传入，翻页时建议原样透传 `page_context`，并留意 `data_version` 精度问题（详见错误码文档）。
 - `api/history` 依赖网页端 `Trpc-Trans-Info` 中的 appkey；腾讯调整后需自行更新 `TXV_HISTORY_APPKEY`。

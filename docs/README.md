@@ -1732,4 +1732,4 @@ for (const [k, v] of Object.entries(r.data.status)) console.log(k, v.value, v.la
 | GET | `/api/login/qrcode/status` | 同二维码上下文 | `{ret,msg,data:{status}}` |
 | POST | `/api/login/qrcode/exchange` | 二维码已确认 | `{success,loggedIn,vuid,nick,head,mainLogin,cookieLength}` 或 `{success:false,errorCode,message}` |
 
-更多：上游接口与 195 条 tRPC 路径 → [upstream-endpoints.md](upstream-endpoints.md)；返回码与枚举 → [ERRORCODES.md](ERRORCODES.md)。
+更多：上游接口与 195 条 tRPC 路径 → [upstream-endpoints.md](upstream-endpoints.md)；返回码与枚举 → [ERRORCODES.md](ERRORCODES.md)；未封装的写接口线索（观看进度/弹幕/评论/追剧）→ [WRITE-ENDPOINTS.md](WRITE-ENDPOINTS.md)。
